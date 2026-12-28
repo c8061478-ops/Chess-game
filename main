@@ -1,0 +1,266 @@
+# ----- Init -----
+white_back = ["♖", "♘", "♗", "♕", "♔", "♗", "♘", "♖"]
+white_front = ["♙", "♙", "♙", "♙", "♙", "♙", "♙", "♙"]
+black_back = ["♜", "♞", "♝", "♛", "♚", "♝", "♞", "♜"]
+black_front = ["♟", "♟", "♟", "♟", "♟", "♟", "♟", "♟"]
+board = []
+
+# ----- Create an 8x8 board -----
+for i in range(8):
+    row = []
+    for j in range(8):
+        row.append(None)
+    board.append(row)
+
+# ----- Setup pieces on the board -----
+for i in range(8):
+    board[0][i] = white_back[i]
+    board[1][i] = white_front[i]
+    board[6][i] = black_front[i]
+    board[7][i] = black_back[i]
+
+
+# ----- Print the board -----
+def printboard():
+    for i in range(8, 0, -1):
+        print(i, end=" ")
+        for j in range(8, 0, -1):
+            if board[i - 1][-j] is None:
+                print(".", end=" ")
+            else:
+                print(board[i - 1][-j], end=" ")
+        print()
+    print("  A B C D E F G H")
+
+
+# ----- Translate text to coordinates -----
+def text_translator(square):
+    row = square[1]
+    tcol = square[0]
+    col = "ABCDEFGH".index(tcol.upper())
+    return (int(row) - 1, int(col))
+
+
+# ---- Determine the color of a piece -----
+def color_of(piece):
+    if piece is None:
+        return None
+    if piece in "♔♕♖♗♘♙":
+        return "white"
+    if piece in "♚♛♜♝♞♟":
+        return "black"
+
+
+# ----- Try a move, check the king, undo -----
+def leaves_king_in_check(r, c, er, ec, color):
+    piece = board[r][c]
+    target = board[er][ec]
+    board[er][ec] = piece
+    board[r][c] = None
+    in_check = is_in_check(color)
+    board[r][c] = piece
+    board[er][ec] = target
+    return in_check
+
+
+# ---- Validate moves (right typo, piece characteristics...) -----
+def is_valid(start, end, turn):
+    if len(start) != 2 or len(end) != 2:
+        print("Invalid input. Please enter positions in the format 'A2 A3'.")
+        return False
+    if start[0].upper() not in "ABCDEFGH" or end[0].upper() not in "ABCDEFGH":
+        print("Invalid column. Please use letters A-H.")
+        return False
+    if start[1] not in "12345678" or end[1] not in "12345678":
+        print("Invalid row. Please use numbers 1-8.")
+        return False
+    r, c = text_translator(start)
+    er, ec = text_translator(end)
+    piece = board[r][c]
+    target = board[er][ec]
+    if piece is None:
+        print("No piece at the starting position.")
+        return False
+    if color_of(piece) != turn:
+        print(f"It's {turn}'s turn. You cannot move the opponent's piece.")
+        return False
+    if color_of(piece) == color_of(target):
+        print("You cannot capture your own piece.")
+        return False
+    if not piece_can_move(r, c, er, ec):
+        print("That piece can't move like that.")
+        return False
+    if leaves_king_in_check(r, c, er, ec, turn):
+        print("Your king would be in check.")
+        return False
+    return True
+
+
+# ----- Move a piece on the board -----
+def move_piece(start, end, turn):
+    if not is_valid(start, end, turn):
+        return False
+    r, c = text_translator(start)
+    er, ec = text_translator(end)
+    board[er][ec] = board[r][c]
+    board[r][c] = None
+    promote(er, ec)
+    return True
+
+
+# ----- Piece movement rules -----
+def pawn_can_move(r, c, er, ec):
+    direction = 1 if board[r][c] == "♙" else -1
+    target = board[er][ec]
+    if c == ec and target is None and er - r == direction:
+        return True
+    if c == ec and target is None and r == 1 and er - r == 2 * direction:
+        if board[er - 1][c] is not None:
+            return False
+        return True
+    if c == ec and target is None and r == 6 and er - r == 2 * direction:
+        if board[er + 1][c] is not None:
+            return False
+        return True
+    if abs(c - ec) == 1 and er - r == direction and target is not None:
+        return True
+    return False
+
+
+def rook_can_move(r, c, er, ec):
+    if r == er or c == ec:
+        for i in range(min(r, er) + 1, max(r, er)):
+            if board[i][c] is not None:
+                return False
+        for j in range(min(c, ec) + 1, max(c, ec)):
+            if board[r][j] is not None:
+                return False
+        return True
+    return False
+
+
+def bishop_can_move(r, c, er, ec):
+    if abs(r - er) != abs(c - ec):
+        return False
+    row_step = 1 if er > r else -1
+    col_step = 1 if ec > c else -1
+    row, col = r + row_step, c + col_step
+    while row != er:
+        if board[row][col] is not None:
+            return False
+        row += row_step
+        col += col_step
+    return True
+
+
+def knight_can_move(r, c, er, ec):
+    return (abs(r - er) == 2 and abs(c - ec) == 1) or (
+        abs(r - er) == 1 and abs(c - ec) == 2
+    )
+
+
+def queen_can_move(r, c, er, ec):
+    return rook_can_move(r, c, er, ec) or bishop_can_move(r, c, er, ec)
+
+
+def king_can_move(r, c, er, ec):
+    return abs(r - er) <= 1 and abs(c - ec) <= 1
+
+
+def piece_can_move(r, c, er, ec):
+    piece = board[r][c]
+    if piece in "♖♜":
+        return rook_can_move(r, c, er, ec)
+    if piece in "♙♟":
+        return pawn_can_move(r, c, er, ec)
+    if piece in "♗♝":
+        return bishop_can_move(r, c, er, ec)
+    if piece in "♘♞":
+        return knight_can_move(r, c, er, ec)
+    if piece in "♕♛":
+        return queen_can_move(r, c, er, ec)
+    if piece in "♔♚":
+        return king_can_move(r, c, er, ec)
+    return False
+
+
+# ----- Seek king -----
+def find_king(color):
+    king = "♔" if color == "white" else "♚"
+    for r in range(8):
+        for c in range(8):
+            if board[r][c] == king:
+                return (r, c)
+    return None
+
+
+# ----- Check if the king is in check -----
+def is_in_check(color):
+    position = find_king(color)
+    for r in range(8):
+        for c in range(8):
+            if (
+                board[r][c] is not None
+                and piece_can_move(r, c, position[0], position[1])
+                and color_of(board[r][c]) != color
+            ):
+                return True
+    return False
+
+
+# ----- Checkmating -----
+def has_legal_move(color):
+    for r in range(8):
+        for c in range(8):
+            if color_of(board[r][c]) != color:
+                continue
+            for er in range(8):
+                for ec in range(8):
+                    if not piece_can_move(r, c, er, ec):
+                        continue
+                    if color_of(board[er][ec]) == color:
+                        continue
+                    if not leaves_king_in_check(r, c, er, ec, color):
+                        return True
+    return False
+
+
+# ----- Promoting a piece -----
+def promote(er, ec):
+    if board[er][ec] == "♙" and er == 7:
+        board[er][ec] = "♕"
+    if board[er][ec] == "♟" and er == 0:
+        board[er][ec] = "♛"
+
+
+# ---- Main game loop -----
+def game():
+    turn = "white"
+    print("Type 'quit' at any time to exit the game.")
+    while True:
+        printboard()
+        choice = input(f"{turn.title()}'s turn. Enter your move (e.g., A2 A3): ")
+        if choice.lower() == "quit":
+            break
+        parts = choice.split()
+        if len(parts) != 2:
+            print("Please enter two squares, e.g. E2 E4.")
+            continue
+        start, end = parts
+        if move_piece(start, end, turn):
+            # Switch turns
+            turn = "black" if turn == "white" else "white"
+            check = is_in_check(turn)
+            if not has_legal_move(turn):
+                printboard()
+                if check:
+                    winner = "white" if turn == "black" else "black"
+                    print(f"Checkmate ! {winner} won")
+                else:
+                    print("Stalemate")
+                break
+            if check:
+                print("Check!")
+
+
+game()
